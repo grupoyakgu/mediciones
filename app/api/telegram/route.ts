@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { chat, clearHistory, setActiveProject, getActiveProject, listAllProjects, findProjectByName } from '@/lib/agent';
 import { TelegramClient } from '@/lib/telegram';
+import { postToLinkedIn } from '@/lib/linkedin-poster';
 
 export const maxDuration = 60;
 
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
 
     if (text === '/start' || text === '/help') {
       await telegram.sendMessage(chatId,
-        `👋 MEDICIONES AGENT\n\nCommands:\n/project list — list all projects\n/project <name> — select a project\n/reset — clear conversation\n\nOnce a project is selected, ask me anything about its BOQ or invoices!`
+        `👋 MEDICIONES AGENT\n\nCommands:\n/project list — list all projects\n/project <name> — select a project\n/reset — clear conversation\n/post linkedin <message> — post to LinkedIn\n\nOnce a project is selected, ask me anything about its BOQ or invoices!`
       );
       return NextResponse.json({ ok: true });
     }
@@ -36,6 +37,25 @@ export async function POST(req: NextRequest) {
       } else {
         const list = projects.map((p) => `• ${p.name}`).join('\n');
         await telegram.sendMessage(chatId, `📁 Projects:\n${list}\n\nUse /project <name> to select one.`);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (text.startsWith('/post linkedin ')) {
+      const content = text.slice('/post linkedin '.length).trim();
+      if (!content) {
+        await telegram.sendMessage(chatId, '❌ Usage: /post linkedin <your message>');
+        return NextResponse.json({ ok: true });
+      }
+      await telegram.sendMessage(chatId, '⏳ Posting to LinkedIn...');
+      const result = await postToLinkedIn(content);
+      if (result.success) {
+        const msg = result.url
+          ? `✅ Posted to LinkedIn!\n\n${result.url}`
+          : '✅ Posted to LinkedIn!';
+        await telegram.sendMessage(chatId, msg);
+      } else {
+        await telegram.sendMessage(chatId, `❌ Failed to post: ${result.error}`);
       }
       return NextResponse.json({ ok: true });
     }
