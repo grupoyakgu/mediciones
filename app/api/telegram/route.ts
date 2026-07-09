@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { chat, clearHistory, setActiveProject, getActiveProject, listAllProjects, findProjectByName } from '@/lib/agent';
 import { TelegramClient } from '@/lib/telegram';
 import { postToLinkedIn } from '@/lib/linkedin-poster';
+import { enqueueLinkedInPost } from '@/lib/linkedin-queue';
 
 export const maxDuration = 60;
 
@@ -65,19 +66,39 @@ export async function POST(req: NextRequest) {
     // Handle media message with caption starting with /post linkedin
     if (hasMedia && caption?.startsWith('/post linkedin')) {
       const content = caption.replace('/post linkedin', '').trim();
-      await telegram.sendMessage(chatId, '⏳ Downloading media and posting to LinkedIn...');
 
       let fileId: string;
+      let mediaType: 'IMAGE' | 'VIDEO';
       if (photo) {
-        // Telegram sends multiple sizes — pick the largest
         fileId = photo[photo.length - 1].file_id;
+        mediaType = 'IMAGE';
       } else {
         fileId = video.file_id;
+        mediaType = 'VIDEO';
       }
 
+      // Videos go through background queue (may exceed 60s timeout)
+      if (mediaType === 'VIDEO') {
+        await telegram.sendMessage(chatId, '⏳ Queuing video upload to LinkedIn... I\'ll notify you when it\'s posted.');
+        const jobId = await enqueueLinkedInPost(chatId, content, fileId, 'VIDEO');
+        const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? `https://${req.headers.get('host')}`;
+        // Fire and forget — we respond to Telegram immediately
+        fetch(`${baseUrl}/api/linkedin/process`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+          },
+          body: JSON.stringify({ jobId }),
+        }).catch(() => {});
+        return NextResponse.json({ ok: true });
+      }
+
+      // Images are small enough to handle inline
+      await telegram.sendMessage(chatId, '⏳ Uploading image and posting to LinkedIn...');
       const mediaFile = await downloadTelegramFile(fileId);
       if (!mediaFile) {
-        await telegram.sendMessage(chatId, '❌ Failed to download media from Telegram.');
+        await telegram.sendMessage(chatId, '❌ Failed to download image from Telegram.');
         return NextResponse.json({ ok: true });
       }
 
