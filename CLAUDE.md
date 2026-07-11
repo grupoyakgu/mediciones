@@ -11,10 +11,13 @@
 - /lib/agent.ts                → Claude agent logic
 - /lib/tasks.ts                → task CRUD helpers
 - /lib/telegram.ts             → Telegram API wrapper
+- /app/api/fridge-bot/route.ts → separate Telegram bot: refrigerator search agent
+- /lib/fridge-agent.ts         → Claude agent logic for refrigerator search (web search tool)
 
 ## Environment Variables needed
 - TELEGRAM_BOT_TOKEN
 - ANTHROPIC_API_KEY
+- FRIDGE_BOT_TOKEN (separate bot token for the refrigerator search agent)
 
 ## Rules
 - Always use TypeScript
